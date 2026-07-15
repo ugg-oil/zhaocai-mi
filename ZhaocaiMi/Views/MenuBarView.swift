@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// MenuBarExtra 备用入口（主入口为 MenuBarController）
 struct MenuBarView: View {
     @EnvironmentObject private var appState: AppState
 
@@ -9,7 +10,7 @@ struct MenuBarView: View {
                 appState.toggleVisibility()
             }
 
-            Button(appState.alwaysOnTop ? "取消始终置顶 ✓" : "始终置顶") {
+            Button(appState.alwaysOnTop ? "取消始终置顶" : "始终置顶") {
                 appState.toggleAlwaysOnTop()
             }
 
@@ -17,10 +18,6 @@ struct MenuBarView: View {
 
             Button("切换股票…") {
                 appState.openStockPanel()
-            }
-
-            Button("切换猫咪…") {
-                appState.openCatPanel()
             }
 
             Button("刷新行情") {
@@ -32,10 +29,6 @@ struct MenuBarView: View {
             }
 
             Divider()
-
-            Button("关于招财咪") {
-                NSApp.orderFrontStandardAboutPanel(nil)
-            }
 
             Button("退出") {
                 NSApplication.shared.terminate(nil)

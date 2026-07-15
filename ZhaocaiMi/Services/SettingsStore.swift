@@ -14,6 +14,8 @@ final class SettingsStore {
         static let windowY = "windowY"
         static let alwaysOnTop = "alwaysOnTop"
         static let isVisible = "isVisible"
+        static let showCat = "showCat"
+        static let showStockInfo = "showStockInfo"
     }
 
     var selectedCat: CatKind {
@@ -46,6 +48,16 @@ final class SettingsStore {
     var isVisible: Bool {
         get { defaults.object(forKey: Keys.isVisible) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Keys.isVisible) }
+    }
+
+    var showCat: Bool {
+        get { defaults.object(forKey: Keys.showCat) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Keys.showCat) }
+    }
+
+    var showStockInfo: Bool {
+        get { defaults.object(forKey: Keys.showStockInfo) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Keys.showStockInfo) }
     }
 
     var windowOrigin: CGPoint? {

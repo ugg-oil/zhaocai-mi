@@ -12,28 +12,16 @@ final class AppState: ObservableObject {
     @Published var stockMarket: String
     @Published var quote: StockQuote?
     @Published var quoteError: String?
-    @Published var isActive = false
     @Published var isVisible: Bool
     @Published var alwaysOnTop: Bool
+    @Published var showCat: Bool
+    @Published var showStockInfo: Bool
     @Published var currentAnimation: PetAnimation = .idle
-    @Published var showStockPanel = false
-    @Published var showCatPanel = false
-    @Published var showContextMenu = false
-    @Published var stockPanelToken = UUID()
-    @Published var catPanelToken = UUID()
 
     private let settings = SettingsStore.shared
     private var refreshTask: Task<Void, Never>?
-    private var inactivityTask: Task<Void, Never>?
     private var lastReactionAt: Date = .distantPast
     private var lastChangePercent: Double?
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
-    private var suppressOutsideClickUntil: Date = .distantPast
-
-    var hasOpenPanel: Bool {
-        showStockPanel || showCatPanel || showContextMenu
-    }
 
     private init() {
         selectedCat = settings.selectedCat
@@ -42,6 +30,8 @@ final class AppState: ObservableObject {
         stockMarket = settings.stockMarket
         isVisible = settings.isVisible
         alwaysOnTop = settings.alwaysOnTop
+        showCat = settings.showCat
+        showStockInfo = settings.showStockInfo
     }
 
     var sinaSymbol: String {
@@ -49,74 +39,25 @@ final class AppState: ObservableObject {
         return "\(prefix)\(stockCode)"
     }
 
-    var inactiveOpacity: Double { isActive ? 1.0 : 0.55 }
-
     func start() {
-        installClickMonitors()
         startRefreshLoop()
         Task { await refreshQuote() }
     }
 
     func stop() {
         refreshTask?.cancel()
-        inactivityTask?.cancel()
-        removeClickMonitors()
-    }
-
-    func activate() {
-        isActive = true
-        resetInactivityTimer()
-        PetPanelController.shared?.updateMouseEvents(ignores: false)
-    }
-
-    func deactivate() {
-        isActive = false
-        closePanels()
-        inactivityTask?.cancel()
-        PetPanelController.shared?.updateMouseEvents(ignores: true)
-        PetPanelController.shared?.enableInputMode(false)
-        PetPanelController.shared?.bringToFront()
+        NativeStockSearchController.shared.close()
     }
 
     func openStockPanel() {
-        suppressOutsideClickUntil = Date().addingTimeInterval(0.8)
         isVisible = true
         settings.isVisible = true
-        showContextMenu = false
-        showCatPanel = false
-        stockPanelToken = UUID()
-        showStockPanel = true
-        isActive = true
-        inactivityTask?.cancel()
-        PetPanelController.shared?.updateMouseEvents(ignores: false)
         PetPanelController.shared?.setVisible(true)
-        PetPanelController.shared?.enableInputMode(true)
-        PetPanelController.shared?.bringToFront()
-    }
-
-    func openCatPanel() {
-        suppressOutsideClickUntil = Date().addingTimeInterval(0.8)
-        showContextMenu = false
-        showStockPanel = false
-        catPanelToken = UUID()
-        showCatPanel = true
-        isActive = true
-        inactivityTask?.cancel()
-        PetPanelController.shared?.updateMouseEvents(ignores: false)
-        PetPanelController.shared?.setVisible(true)
-        PetPanelController.shared?.enableInputMode(false)
-        PetPanelController.shared?.bringToFront()
+        NativeStockSearchController.shared.show()
     }
 
     func closePanels() {
-        showStockPanel = false
-        showCatPanel = false
-        showContextMenu = false
-        PetPanelController.shared?.enableInputMode(false)
-    }
-
-    func userInteracted() {
-        if isActive { resetInactivityTimer() }
+        NativeStockSearchController.shared.close()
     }
 
     func toggleVisibility() {
@@ -131,12 +72,28 @@ final class AppState: ObservableObject {
         PetPanelController.shared?.updateLevel(alwaysOnTop: alwaysOnTop)
     }
 
+    /// 隐藏猫咪；若股票也已隐藏则不允许（至少显示一项）
+    @discardableResult
+    func toggleShowCat() -> Bool {
+        if showCat && !showStockInfo { return false }
+        showCat.toggle()
+        settings.showCat = showCat
+        return true
+    }
+
+    /// 隐藏股票面板；若猫咪也已隐藏则不允许（至少显示一项）
+    @discardableResult
+    func toggleShowStockInfo() -> Bool {
+        if showStockInfo && !showCat { return false }
+        showStockInfo.toggle()
+        settings.showStockInfo = showStockInfo
+        return true
+    }
+
     func selectCat(_ cat: CatKind) {
         selectedCat = cat
         settings.selectedCat = cat
-        closePanels()
         currentAnimation = .idle
-        userInteracted()
     }
 
     func selectStock(_ result: StockSearchResult) {
@@ -147,12 +104,8 @@ final class AppState: ObservableObject {
         settings.stockName = result.name
         settings.stockMarket = result.market
         closePanels()
-        isActive = true
-        inactivityTask?.cancel()
-        PetPanelController.shared?.updateMouseEvents(ignores: false)
         lastChangePercent = nil
         currentAnimation = .idle
-        resetInactivityTimer()
         Task { await refreshQuote() }
     }
 
@@ -220,40 +173,5 @@ final class AppState: ObservableObject {
                 currentAnimation = .idle
             }
         }
-    }
-
-    private func resetInactivityTimer() {
-        inactivityTask?.cancel()
-        guard !showStockPanel else { return }
-        inactivityTask = Task {
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
-            if !Task.isCancelled { deactivate() }
-        }
-    }
-
-    private func installClickMonitors() {
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                guard Date() > self.suppressOutsideClickUntil else { return }
-                let point = NSEvent.mouseLocation
-                if let frame = PetPanelController.shared?.screenFrame, !frame.contains(point) {
-                    self.deactivate()
-                }
-            }
-        }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            Task { @MainActor in
-                self?.userInteracted()
-            }
-            return event
-        }
-    }
-
-    private func removeClickMonitors() {
-        if let g = globalMonitor { NSEvent.removeMonitor(g) }
-        if let l = localMonitor { NSEvent.removeMonitor(l) }
-        globalMonitor = nil
-        localMonitor = nil
     }
 }
