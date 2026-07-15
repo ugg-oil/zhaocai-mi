@@ -12,7 +12,7 @@ struct SpriteView: View {
                 Image(nsImage: image)
                     .interpolation(.none)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 72, height: 72)
             } else {
                 Image(systemName: "cat.fill")
                     .font(.system(size: 48))
@@ -46,7 +46,8 @@ struct SpriteView: View {
             "Sprites/\(cat.spriteFolder)",
             cat.spriteFolder,
         ]
-        let bundles = [resourceBundle, Bundle.main]
+        // Prefer app Resources (build_app copies latest), then SPM Bundle.module.
+        let bundles = [Bundle.main, resourceBundle]
         for bundle in bundles {
             for sub in subdirs {
                 if let url = bundle.url(forResource: name, withExtension: "png", subdirectory: sub) {

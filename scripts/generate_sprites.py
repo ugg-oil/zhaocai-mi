@@ -168,14 +168,9 @@ def save_set(name: str, drawers: dict):
 
 
 def main():
-    # Mimi uses hand-authored / AI front-facing potato frames in Resources/Sprites/Mimi.
-    # Do not overwrite them with the procedural side-view placeholders.
-    save_set("Yiyi", {
-        "idle": draw_yiyi_idle,
-        "happy": draw_yiyi_happy,
-        "sad": draw_yiyi_sad,
-    })
-    print(f"Sprites saved to {ROOT} (Yiyi only; Mimi preserved)")
+    # Mimi and Yiyi use AI front-facing potato frames under Resources/Sprites.
+    # Do not overwrite them with procedural side-view placeholders.
+    print(f"Sprite generation skipped (preserving Mimi + Yiyi under {ROOT})")
 
 
 if __name__ == "__main__":

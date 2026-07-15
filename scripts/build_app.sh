@@ -7,7 +7,11 @@ cd "$ROOT"
 echo ">> Generating sprites..."
 python3 scripts/generate_sprites.py
 
+# Touch Mimi sprites so SPM resource copy cannot keep stale AI frames.
+find ZhaocaiMi/Resources/Sprites/Mimi -name '*.png' -exec touch {} +
+
 echo ">> Building release binary..."
+rm -rf .build/release/ZhaocaiMi_ZhaocaiMi.bundle .build/arm64-apple-macosx/release/ZhaocaiMi_ZhaocaiMi.bundle
 swift build -c release
 
 BIN="$ROOT/.build/release/ZhaocaiMi"
@@ -16,6 +20,13 @@ APP="$ROOT/dist/招财咪.app"
 CONTENTS="$APP/Contents"
 MACOS="$CONTENTS/MacOS"
 RES="$CONTENTS/Resources"
+
+# Ensure SPM resource bundle matches latest on-disk sprites (avoids stale AI sad/happy).
+if [ -d "$BUNDLE/Sprites" ]; then
+  rm -rf "$BUNDLE/Sprites/Mimi" "$BUNDLE/Sprites/Yiyi"
+  cp -R ZhaocaiMi/Resources/Sprites/Mimi "$BUNDLE/Sprites/"
+  cp -R ZhaocaiMi/Resources/Sprites/Yiyi "$BUNDLE/Sprites/"
+fi
 
 rm -rf "$APP"
 mkdir -p "$MACOS" "$RES"

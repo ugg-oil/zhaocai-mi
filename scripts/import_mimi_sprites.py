@@ -19,15 +19,9 @@ DEFAULT_ASSETS = Path.home() / ".cursor/projects/Users-jj-Documents-GitHub-zhaoc
 OUT = ROOT / "ZhaocaiMi" / "Resources" / "Sprites" / "Mimi"
 SIZE = 96
 
-# idle_0 = canonical body; idle_1..3 are derived (expression only, locked silhouette).
+# Only the canonical idle body is imported; expressions are derived from it.
 SOURCE_FRAMES = {
     "idle_0.png": "jimeng-2026-07-15-7847-potato_____2D_____________-4b599502-18fa-4f5d-a655-1c220f57a2df.png",
-    "happy_0.png": "mimi_happy_0.png",
-    "happy_1.png": "mimi_happy_1.png",
-    "happy_2.png": "mimi_happy_2.png",
-    "sad_0.png": "mimi_sad_0.png",
-    "sad_1.png": "mimi_sad_1.png",
-    "sad_2.png": "mimi_sad_2.png",
 }
 
 
@@ -185,6 +179,193 @@ def derive_idle_expressions(idle0: Image.Image) -> dict[str, Image.Image]:
     return {"idle_1.png": idle1, "idle_2.png": idle2, "idle_3.png": idle3}
 
 
+
+def derive_mood_expressions(idle0: Image.Image) -> dict[str, Image.Image]:
+    """Same body as idle_0; sad = bawling tears, happy = smile."""
+    size = idle0.size[0]
+    px0 = idle0.load()
+    yellow = [(x, y) for y in range(size) for x in range(size) if _is_yellow(px0[x, y])]
+    if not yellow:
+        return {f"{n}_{i}.png": idle0.copy() for n in ("sad", "happy") for i in range(3)}
+
+    xs = sorted(p[0] for p in yellow)
+    mid = xs[len(xs) // 2]
+    left = [(x, y) for x, y in yellow if x < mid]
+    right = [(x, y) for x, y in yellow if x >= mid]
+
+    def eye_bbox(pts: list[tuple[int, int]]) -> tuple[int, int, int, int]:
+        xs_ = [p[0] for p in pts]
+        ys_ = [p[1] for p in pts]
+        return min(xs_), min(ys_), max(xs_), max(ys_)
+
+    L, R = eye_bbox(left), eye_bbox(right)
+    pinks = [
+        (x, y)
+        for y in range(size)
+        for x in range(size)
+        if (c := px0[x, y])[3] > 200
+        and c[0] > 180
+        and 100 < c[1] < 200
+        and 100 < c[2] < 200
+        and c[0] > c[1]
+        and c[0] > c[2]
+        and 35 <= y <= 55
+        and 40 <= x <= 55
+    ]
+    nx = sum(p[0] for p in pinks) // len(pinks) if pinks else size // 2
+    ny = max(p[1] for p in pinks) if pinks else size // 2
+
+    tear = (70, 160, 235, 255)
+    tear_mid = (110, 190, 245, 255)
+    tear_hi = (180, 225, 255, 255)
+    black = (20, 20, 24, 255)
+    pink = (245, 130, 145, 255)
+    pink_deep = (230, 90, 110, 255)
+    muzzle = (245, 245, 248, 255)
+    red_rim = (220, 120, 130, 255)
+    pink_mouth = (240, 140, 150, 255)
+
+    def on_cat(img: Image.Image, x: int, y: int, color: tuple[int, int, int, int]) -> None:
+        if 0 <= x < size and 0 <= y < size:
+            p = img.load()
+            if p[x, y][3] > 30:
+                p[x, y] = color
+
+    def cry_eyes(img: Image.Image, squeeze: float) -> None:
+        p = img.load()
+        for box in (L, R):
+            x0, y0, x1, y1 = box
+            h = y1 - y0 + 1
+            cover = y0 + max(2, int(h * squeeze))
+            for y in range(y0, cover + 1):
+                for x in range(x0, x1 + 1):
+                    c = p[x, y]
+                    if _is_yellow(c) or _is_white_hi(c) or _is_dark(c):
+                        ay = max(0, y0 - 2)
+                        fur = p[x, ay] if p[x, ay][3] > 200 and not _is_yellow(p[x, ay]) else (150, 150, 158, 255)
+                        if not _is_dark(fur):
+                            p[x, y] = fur
+            for x in range(x0, x1 + 1):
+                on_cat(img, x, y1, red_rim)
+                on_cat(img, x, min(size - 1, y1 + 1), red_rim)
+
+    def bawling_mouth(img: Image.Image, stage: int) -> None:
+        p = img.load()
+        for x in range(nx - 6, nx + 7):
+            for y in range(ny + 1, ny + 12):
+                if 0 <= x < size and 0 <= y < size:
+                    c = p[x, y]
+                    if _is_dark(c) or (c[3] > 200 and c[0] > 180 and c[1] < 200 and c[2] < 200 and c[0] > c[1]):
+                        p[x, y] = muzzle
+        w = 3 + stage
+        h = 2 + stage
+        cy = ny + 4
+        for dy in range(0, h + 1):
+            for dx in range(-w, w + 1):
+                on_cat(img, nx + dx, cy + dy, pink if dy < h else pink_deep)
+        for dx in range(-w - 1, w + 2):
+            on_cat(img, nx + dx, cy - 1, black)
+            on_cat(img, nx + dx, cy + h + 1, black)
+        for dy in range(0, h + 1):
+            on_cat(img, nx - w - 1, cy + dy, black)
+            on_cat(img, nx + w + 1, cy + dy, black)
+
+    def big_tears(img: Image.Image, eye: tuple[int, int, int, int], stage: int) -> None:
+        x0, y0, x1, y1 = eye
+        if eye == L:
+            base_x, flow = x0 + 1, -1
+        else:
+            base_x, flow = x1 - 1, 1
+        start_y = y1 + 1
+        if stage == 0:
+            streams = [(0, 0, 2, "hi"), (0, 2, 2, "mid"), (flow, 4, 2, "mid"), (flow, 6, 1, "lo")]
+        elif stage == 1:
+            streams = [
+                (0, 0, 2, "hi"), (0, 2, 3, "mid"), (flow, 4, 3, "mid"), (flow, 7, 2, "lo"),
+                (flow * 2, 9, 2, "lo"), (flow, 11, 1, "lo"), (flow * -1, 3, 2, "mid"), (flow * -1, 6, 1, "lo"),
+            ]
+        else:
+            streams = [
+                (0, 0, 3, "hi"), (0, 2, 3, "mid"), (flow, 4, 3, "mid"), (flow, 7, 3, "lo"),
+                (flow * 2, 10, 2, "lo"), (flow * 2, 13, 2, "lo"), (flow, 15, 2, "lo"), (flow * 2, 17, 1, "lo"),
+                (flow * -1, 2, 2, "mid"), (flow * -1, 5, 2, "lo"), (flow * -1, 8, 2, "lo"), (0, 12, 2, "lo"),
+                (flow * 3, 8, 1, "hi"), (flow * 3, 14, 1, "hi"), (flow * -2, 10, 1, "hi"),
+            ]
+        colors = {"hi": tear_hi, "mid": tear_mid, "lo": tear}
+        for xo, yo, sz, kind in streams:
+            cx, cy = base_x + xo, start_y + yo
+            col = colors[kind]
+            r = max(1, sz // 2)
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    if dx * dx + dy * dy <= r * r + 1:
+                        on_cat(img, cx + dx, cy + dy, col)
+            on_cat(img, cx, cy + r + 1, col)
+
+    def blush(img: Image.Image) -> None:
+        for box, side in ((L, -1), (R, 1)):
+            x0, y0, x1, y1 = box
+            bx = (x0 if side < 0 else x1) + side * 2
+            by = y1 + 2
+            for dy in range(0, 3):
+                for dx in range(0, 3):
+                    on_cat(img, bx + side * dx, by + dy, (255, 170, 180, 255))
+
+    def smile(img: Image.Image, open_mouth: bool) -> None:
+        p = img.load()
+        my = ny + 3
+        for x in range(nx - 4, nx + 5):
+            for y in range(ny + 2, ny + 7):
+                if 0 <= x < size and 0 <= y < size and _is_dark(p[x, y]):
+                    p[x, y] = muzzle
+        if open_mouth:
+            for x in range(nx - 2, nx + 3):
+                on_cat(img, x, my, black)
+                on_cat(img, x, my + 1, pink_mouth)
+            on_cat(img, nx - 3, my, black)
+            on_cat(img, nx + 3, my, black)
+            for x in range(nx - 2, nx + 3):
+                on_cat(img, x, my + 2, black)
+        else:
+            for x, y in (
+                (nx - 3, my + 1), (nx - 2, my), (nx - 1, my), (nx, my),
+                (nx + 1, my), (nx + 2, my), (nx + 3, my + 1),
+            ):
+                on_cat(img, x, y, black)
+
+    def squint(img: Image.Image, amount: float) -> None:
+        p = img.load()
+        for box in (L, R):
+            x0, y0, x1, y1 = box
+            cover = y0 + max(1, int((y1 - y0 + 1) * amount))
+            for y in range(y0, cover + 1):
+                for x in range(x0, x1 + 1):
+                    c = p[x, y]
+                    if _is_yellow(c) or _is_white_hi(c) or _is_dark(c):
+                        ay = max(0, y0 - 2)
+                        fur = p[x, ay] if p[x, ay][3] > 200 and not _is_yellow(p[x, ay]) else (150, 150, 158, 255)
+                        if not _is_dark(fur):
+                            p[x, y] = fur
+
+    out: dict[str, Image.Image] = {}
+    for stage in range(3):
+        im = idle0.copy()
+        cry_eyes(im, 0.5 + stage * 0.08)
+        bawling_mouth(im, stage)
+        blush(im)
+        big_tears(im, L, stage)
+        big_tears(im, R, stage)
+        out[f"sad_{stage}.png"] = im
+
+    for i, (open_m, amt) in enumerate(((False, 0.35), (True, 0.45), (True, 0.3))):
+        im = idle0.copy()
+        smile(im, open_m)
+        squint(im, amt)
+        out[f"happy_{i}.png"] = im
+    return out
+
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, default=DEFAULT_ASSETS)
@@ -207,10 +388,13 @@ def main() -> None:
             idle0 = out
 
     if idle0 is not None:
-        for name, img in derive_idle_expressions(idle0).items():
+        derived = {}
+        derived.update(derive_idle_expressions(idle0))
+        derived.update(derive_mood_expressions(idle0))
+        for name, img in derived.items():
             dest = args.out / name
             img.save(dest)
-            print(f"OK {name} <- derived from idle_0 (expression only)")
+            print(f"OK {name} <- derived from idle_0")
     print(f"done -> {args.out}")
 
 

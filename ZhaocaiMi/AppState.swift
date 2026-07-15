@@ -91,7 +91,12 @@ final class AppState: ObservableObject {
     func selectCat(_ cat: CatKind) {
         selectedCat = cat
         settings.selectedCat = cat
-        currentAnimation = .idle
+        // Keep the same 涨红开心 / 跌绿伤心 mood for the newly selected cat.
+        if let quote {
+            handleQuoteReaction(quote)
+        } else {
+            currentAnimation = .idle
+        }
     }
 
     func selectStock(_ result: StockSearchResult) {
