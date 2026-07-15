@@ -20,8 +20,6 @@ final class AppState: ObservableObject {
 
     private let settings = SettingsStore.shared
     private var refreshTask: Task<Void, Never>?
-    private var lastReactionAt: Date = .distantPast
-    private var lastChangePercent: Double?
 
     private init() {
         selectedCat = settings.selectedCat
@@ -104,7 +102,6 @@ final class AppState: ObservableObject {
         settings.stockName = result.name
         settings.stockMarket = result.market
         closePanels()
-        lastChangePercent = nil
         currentAnimation = .idle
         Task { await refreshQuote() }
     }
@@ -143,35 +140,15 @@ final class AppState: ObservableObject {
     }
 
     private func handleQuoteReaction(_ quote: StockQuote) {
-        let now = Date()
-        guard now.timeIntervalSince(lastReactionAt) >= 10 else { return }
-
-        if let prev = lastChangePercent {
-            let directionChanged = (prev > 0 && quote.changePercent <= 0)
-                || (prev < 0 && quote.changePercent >= 0)
-            let valueChanged = abs(prev - quote.changePercent) > 0.001
-            if directionChanged || valueChanged {
-                triggerReaction(for: quote.changeDirection)
-            }
+        // 始终跟随当前涨跌色：涨红 → 开心，跌绿 → 伤心（不只在数值变动时闪一下）
+        let target: PetAnimation
+        switch quote.changeDirection {
+        case .up: target = .happy
+        case .down: target = .sad
+        case .flat: target = .idle
         }
-        lastChangePercent = quote.changePercent
-    }
-
-    private func triggerReaction(for direction: ChangeDirection) {
-        switch direction {
-        case .up:
-            currentAnimation = .happy
-        case .down:
-            currentAnimation = .sad
-        case .flat:
-            return
-        }
-        lastReactionAt = Date()
-        Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            if Date().timeIntervalSince(lastReactionAt) >= 1.1 {
-                currentAnimation = .idle
-            }
+        if currentAnimation != target {
+            currentAnimation = target
         }
     }
 }

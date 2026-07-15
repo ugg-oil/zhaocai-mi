@@ -20,15 +20,15 @@ struct SpriteView: View {
             }
         }
         .frame(width: 72, height: 72)
-        .onAppear { startTimer() }
-        .onDisappear { stopTimer() }
+        .onAppear { startPlayback() }
+        .onDisappear { stopPlayback() }
         .onChange(of: animation) { _ in
             frameIndex = 0
-            startTimer()
+            startPlayback()
         }
         .onChange(of: cat) { _ in
             frameIndex = 0
-            startTimer()
+            startPlayback()
         }
     }
 
@@ -57,15 +57,49 @@ struct SpriteView: View {
         return nil
     }
 
-    private func startTimer() {
-        stopTimer()
-        let fps = animation.fps
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / fps, repeats: true) { _ in
-            frameIndex = (frameIndex + 1) % animation.frameCount
+    private func startPlayback() {
+        stopPlayback()
+        switch animation {
+        case .idle:
+            scheduleIdleRest()
+        case .happy, .sad:
+            scheduleHoldFrame()
         }
     }
 
-    private func stopTimer() {
+    private func scheduleHoldFrame() {
+        let hold = animation.holdDuration(for: frameIndex)
+        let t = Timer(timeInterval: hold, repeats: false) { _ in
+            frameIndex = (frameIndex + 1) % animation.frameCount
+            scheduleHoldFrame()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    /// Idle mostly holds open eyes; blink briefly, then wait again.
+    private func scheduleIdleRest() {
+        frameIndex = 0
+        let hold = Double.random(in: 3.5...7.0)
+        let t = Timer(timeInterval: hold, repeats: false) { _ in
+            playIdleBlink()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func playIdleBlink() {
+        // Mostly half-blink (1); occasionally wink (3). Skip full-close (2).
+        frameIndex = Bool.random() && Bool.random() ? 3 : 1
+        let t = Timer(timeInterval: 0.2, repeats: false) { _ in
+            frameIndex = 0
+            scheduleIdleRest()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func stopPlayback() {
         timer?.invalidate()
         timer = nil
     }
